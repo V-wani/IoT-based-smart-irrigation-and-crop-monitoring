@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { CheckCircle2, Loader2, Play } from 'lucide-react';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
@@ -12,9 +12,8 @@ import Footer from './components/Footer';
 import { useIrrigationSimulation } from './hooks/useIrrigationSimulation';
 
 export default function App() {
-  const { simState, demoState, voice, history, statusMessage, actions } =
+  const { simState, demoState, simMeta, voice, history, statusMessage, actions } =
     useIrrigationSimulation();
-  const [presentationMode, setPresentationMode] = useState(false);
 
   const handleStartSimulation = () => {
     actions.runIrrigationDemo();
@@ -81,14 +80,16 @@ export default function App() {
             demoState={demoState}
             voice={voice}
             onRunDemo={actions.runIrrigationDemo}
+            onTogglePlayPause={actions.toggleDemoPlayPause}
+            onToggleSound={actions.toggleDemoSound}
             onCancelDemo={actions.cancelDemo}
-            presentationMode={presentationMode}
-            onTogglePresentation={() => setPresentationMode((v) => !v)}
           />
         </section>
 
         <Dashboard
           simState={simState}
+          demoState={demoState}
+          simMeta={simMeta}
           history={history}
           statusMessage={statusMessage}
           actions={actions}

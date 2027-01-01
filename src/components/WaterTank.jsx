@@ -114,7 +114,7 @@ export default function WaterTank({
         position={[0, 2.55, 0]}
         title="WATER TANK"
         shortTitle="WATER TANK"
-        subtitle={`${Math.round(tankLevel)}%`}
+        subtitle={`${Math.round(tankLevel)}% available`}
         labelMode={labelMode}
         isSelected={selectedId === 'water_tank'}
         isHighlighted={isHighlighted}

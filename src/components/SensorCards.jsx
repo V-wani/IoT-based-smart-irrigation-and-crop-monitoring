@@ -16,7 +16,7 @@ import {
 function TrendBadge({ delta, unit = '%' }) {
   if (Math.abs(delta) < 0.05) {
     return (
-      <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-400">
+      <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-stone-400">
         <Minus className="h-3 w-3" /> Stable
       </span>
     );
@@ -36,10 +36,26 @@ function TrendBadge({ delta, unit = '%' }) {
   );
 }
 
-export default function SensorCards({ simState, history = [] }) {
+export default function SensorCards({ simState, demoState, history = [] }) {
   const prevPoint = history.length >= 2 ? history[history.length - 2] : null;
   const moistureDelta = prevPoint ? simState.soilMoisture - prevPoint.soilMoisture : 0;
   const tankDelta = prevPoint ? simState.tankLevel - prevPoint.tankLevel : 0;
+
+  const activeHighlight = demoState?.active ? demoState.highlightedComponent : null;
+  const stage = demoState?.active ? demoState.stage : 0;
+
+  const isMoistureHighlighted =
+    activeHighlight === 'soil_sensor' || activeHighlight === 'crops' || stage === 8 || stage === 9;
+  const isDhtHighlighted = activeHighlight === 'dht22' || stage === 3;
+  const isTankHighlighted = activeHighlight === 'water_tank' || stage === 8 || stage === 10;
+  const isPumpHighlighted = activeHighlight === 'water_pump' || stage === 6 || stage === 9;
+  const isRelayHighlighted = activeHighlight === 'relay' || stage === 5 || stage === 9;
+  const isEspHighlighted = activeHighlight === 'esp32' || stage === 4;
+
+  const highlightRing = (active) =>
+    active
+      ? 'border-amber-400 ring-2 ring-amber-400/40 bg-amber-50/30 shadow-md'
+      : 'border-stone-200 bg-white hover:border-emerald-200';
 
   const moistureStatus =
     simState.soilMoisture < simState.startThreshold
@@ -60,19 +76,19 @@ export default function SensorCards({ simState, history = [] }) {
     sky: 'border-sky-200 bg-sky-50/70 text-sky-800',
     amber: 'border-amber-200 bg-amber-50/70 text-amber-800',
     red: 'border-red-300 bg-red-50 text-red-800',
-    slate: 'border-slate-200 bg-slate-50 text-slate-700',
+    slate: 'border-stone-200 bg-stone-50 text-stone-700',
   };
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
       {/* Soil Moisture */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-emerald-200">
+      <div className={`rounded-2xl border p-4 shadow-sm transition-all ${highlightRing(isMoistureHighlighted)}`}>
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-500">Soil Moisture</span>
+          <span className="text-xs font-semibold text-stone-500">Soil Moisture</span>
           <Droplets className="h-4 w-4 text-sky-600" />
         </div>
         <div className="mt-2 flex items-baseline justify-between gap-2">
-          <span className="font-mono text-2xl font-bold tabular-nums text-slate-900">
+          <span className="font-mono text-2xl font-bold tabular-nums text-stone-900">
             {simState.soilMoisture.toFixed(1)}%
           </span>
           <TrendBadge delta={moistureDelta} />
@@ -85,64 +101,64 @@ export default function SensorCards({ simState, history = [] }) {
       </div>
 
       {/* Temperature */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-emerald-200">
+      <div className={`rounded-2xl border p-4 shadow-sm transition-all ${highlightRing(isDhtHighlighted)}`}>
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-500">Temperature</span>
+          <span className="text-xs font-semibold text-stone-500">Temperature</span>
           <Thermometer className="h-4 w-4 text-amber-600" />
         </div>
-        <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900">
+        <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-stone-900">
           {simState.temperature.toFixed(1)}°C
         </div>
-        <span className="mt-2 inline-block rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+        <span className="mt-2 inline-block rounded-full border border-stone-200 bg-stone-50 px-2 py-0.5 text-[11px] font-semibold text-stone-600">
           DHT22 Ambient
         </span>
       </div>
 
       {/* Air Humidity */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-emerald-200">
+      <div className={`rounded-2xl border p-4 shadow-sm transition-all ${highlightRing(isDhtHighlighted)}`}>
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-500">Air Humidity</span>
+          <span className="text-xs font-semibold text-stone-500">Air Humidity</span>
           <Wind className="h-4 w-4 text-teal-600" />
         </div>
-        <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900">
+        <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-stone-900">
           {simState.humidity.toFixed(1)}%
         </div>
-        <span className="mt-2 inline-block rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+        <span className="mt-2 inline-block rounded-full border border-stone-200 bg-stone-50 px-2 py-0.5 text-[11px] font-semibold text-stone-600">
           Relative RH
         </span>
       </div>
 
       {/* Water Tank Level */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-emerald-200">
+      <div className={`rounded-2xl border p-4 shadow-sm transition-all ${highlightRing(isTankHighlighted)}`}>
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-500">Water Tank Level</span>
+          <span className="text-xs font-semibold text-stone-500">Water Tank Level</span>
           <Gauge className="h-4 w-4 text-sky-600" />
         </div>
         <div className="mt-2 flex items-baseline justify-between gap-2">
-          <span className="font-mono text-2xl font-bold tabular-nums text-slate-900">
+          <span className="font-mono text-2xl font-bold tabular-nums text-stone-900">
             {simState.tankLevel.toFixed(1)}%
           </span>
           <TrendBadge delta={tankDelta} />
         </div>
         <span
           className={`mt-2 inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${toneClasses[tankStatus.tone]}`}
-          title="Simulated water availability input (a physical prototype would use a dedicated tank-level sensor)"
+          title="Simulated water availability input"
         >
-          {tankStatus.label} (Sim)
+          {tankStatus.label}
         </span>
       </div>
 
       {/* Water Pump Status */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-emerald-200">
+      <div className={`rounded-2xl border p-4 shadow-sm transition-all ${highlightRing(isPumpHighlighted)}`}>
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-500">Water Pump</span>
+          <span className="text-xs font-semibold text-stone-500">Water Pump</span>
           <Power
             className={`h-4 w-4 ${
               simState.tankEmptyWarning
                 ? 'text-red-600'
                 : simState.pumpOn
                   ? 'text-emerald-600'
-                  : 'text-slate-400'
+                  : 'text-stone-400'
             }`}
           />
         </div>
@@ -153,10 +169,10 @@ export default function SensorCards({ simState, history = [] }) {
                 ? 'bg-red-500 animate-pulse'
                 : simState.pumpOn
                   ? 'bg-emerald-500 animate-pulse'
-                  : 'bg-slate-400'
+                  : 'bg-stone-400'
             }`}
           />
-          <span className="font-mono text-xl font-bold tabular-nums text-slate-900">
+          <span className="font-mono text-2xl font-bold tabular-nums text-stone-900">
             {simState.pumpOn ? 'ON' : 'OFF'}
           </span>
         </div>
@@ -173,20 +189,20 @@ export default function SensorCards({ simState, history = [] }) {
         </span>
       </div>
 
-      {/* Relay Status */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-emerald-200">
+      {/* Relay Module Status */}
+      <div className={`rounded-2xl border p-4 shadow-sm transition-all ${highlightRing(isRelayHighlighted)}`}>
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-500">Relay Status</span>
-          <Zap className={`h-4 w-4 ${simState.relayOn ? 'text-amber-500' : 'text-slate-400'}`} />
+          <span className="text-xs font-semibold text-stone-500">Relay Module</span>
+          <Zap className={`h-4 w-4 ${simState.relayOn ? 'text-amber-500' : 'text-stone-400'}`} />
         </div>
         <div className="mt-2 flex items-center gap-2">
           <span
             className={`h-3 w-3 rounded-full ${
-              simState.relayOn ? 'bg-emerald-500' : 'bg-slate-400'
+              simState.relayOn ? 'bg-emerald-500' : 'bg-stone-400'
             }`}
           />
-          <span className="font-mono text-xl font-bold tabular-nums text-slate-900">
-            {simState.relayOn ? 'ACTIVE' : 'OPEN'}
+          <span className="font-mono text-2xl font-bold tabular-nums text-stone-900">
+            {simState.relayOn ? 'ON' : 'OFF'}
           </span>
         </div>
         <span
@@ -199,14 +215,14 @@ export default function SensorCards({ simState, history = [] }) {
       </div>
 
       {/* Operating Mode */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-emerald-200">
+      <div className={`rounded-2xl border p-4 shadow-sm transition-all ${highlightRing(isEspHighlighted)}`}>
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-500">Operating Mode</span>
+          <span className="text-xs font-semibold text-stone-500">Operating Mode</span>
           <Cpu className="h-4 w-4 text-forest-800" />
         </div>
         <div className="mt-2 flex items-center gap-1.5">
           <Activity className="h-4 w-4 text-emerald-600" />
-          <span className="text-lg font-bold capitalize text-slate-900">{simState.mode}</span>
+          <span className="text-lg font-bold capitalize text-stone-900">{simState.mode}</span>
         </div>
         <span className="mt-2 inline-block rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-forest-900">
           {simState.mode === 'automatic' ? 'Hysteresis Auto' : 'Manual Override'}

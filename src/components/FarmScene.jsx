@@ -6,10 +6,10 @@ import {
   AlertTriangle,
   CheckCircle2,
   Info,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
-  Square,
   Volume2,
   VolumeX,
   X,
@@ -32,6 +32,15 @@ const CAMERA_PRESETS = {
   top: { pos: [0.8, 12.4, 0.01], target: [0.8, 0.5, 0] },
   front: { pos: [0.8, 2.9, 11.0], target: [0.8, 0.6, 0] },
   side: { pos: [11.6, 3.2, 0.0], target: [0.8, 0.6, 0] },
+};
+
+const DEMO_CAMERA_FOCUS = {
+  overview: { pos: [7.8, 6.5, 8.2], target: [0.8, 0.5, 0] },
+  soil_sensor: { pos: [5.4, 5.2, 6.4], target: [-0.3, 0.6, -0.3] },
+  dht22_esp32: { pos: [7.2, 5.0, 6.8], target: [2.6, 0.6, 0.8] },
+  relay_pump: { pos: [7.6, 4.9, 6.4], target: [3.2, 0.7, 0.4] },
+  pipeline: { pos: [6.4, 5.8, 7.2], target: [0.5, 0.6, 0.2] },
+  water_tank: { pos: [7.8, 5.6, 6.2], target: [2.6, 1.0, -0.8] },
 };
 
 class SceneErrorBoundary extends Component {
@@ -77,7 +86,7 @@ function SceneEntrance({ children }) {
   return <group ref={groupRef}>{children}</group>;
 }
 
-function CameraRig({ cameraAction, controlsRef }) {
+function CameraRig({ cameraAction, demoCameraFocus, userInteractingRef, controlsRef }) {
   const { camera } = useThree();
   const animRef = useRef(null);
 
@@ -89,6 +98,7 @@ function CameraRig({ cameraAction, controlsRef }) {
       animRef.current = {
         goalPos: new THREE.Vector3(...preset.pos),
         goalTarget: new THREE.Vector3(...preset.target),
+        speed: 6,
       };
     } else if (cameraAction.type === 'zoom') {
       const target = controlsRef.current
@@ -101,13 +111,29 @@ function CameraRig({ cameraAction, controlsRef }) {
       animRef.current = {
         goalPos: target.clone().add(offset),
         goalTarget: target,
+        speed: 6,
       };
     }
   }, [cameraAction, camera, controlsRef]);
 
+  useEffect(() => {
+    if (!demoCameraFocus || userInteractingRef.current) return;
+    const focus = DEMO_CAMERA_FOCUS[demoCameraFocus];
+    if (!focus) return;
+    animRef.current = {
+      goalPos: new THREE.Vector3(...focus.pos),
+      goalTarget: new THREE.Vector3(...focus.target),
+      speed: 2.2, // Subtle, smooth presentation camera movement
+    };
+  }, [demoCameraFocus, userInteractingRef]);
+
   useFrame((_, delta) => {
     if (!animRef.current || !controlsRef.current) return;
-    const step = Math.min(1, delta * 6);
+    if (userInteractingRef.current) {
+      animRef.current = null;
+      return;
+    }
+    const step = Math.min(1, delta * (animRef.current.speed || 4));
     camera.position.lerp(animRef.current.goalPos, step);
     controlsRef.current.target.lerp(animRef.current.goalTarget, step);
     controlsRef.current.update();
@@ -152,12 +178,13 @@ export default function FarmScene({
   demoState,
   voice,
   onRunDemo,
+  onTogglePlayPause,
+  onToggleSound,
   onCancelDemo,
-  presentationMode,
-  onTogglePresentation,
 }) {
   const containerRef = useRef(null);
   const controlsRef = useRef(null);
+  const userInteractingRef = useRef(false);
   const [labelMode, setLabelMode] = useState('all'); // 'all' | 'minimal' | 'hidden'
   const [showWaterFlow, setShowWaterFlow] = useState(true);
   const [selectedId, setSelectedId] = useState(null);
@@ -170,9 +197,18 @@ export default function FarmScene({
     const onFsChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
     };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && isFullscreen && !document.fullscreenElement) {
+        setIsFullscreen(false);
+      }
+    };
     document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, []);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isFullscreen]);
 
   const handleCameraPreset = (preset) => {
     setActiveView(preset);
@@ -183,103 +219,61 @@ export default function FarmScene({
     setCameraAction({ type: 'zoom', direction, seq: Date.now() });
   };
 
-  const handleToggleFullscreen = () => {
+  const handleEnterFullscreen = async () => {
     if (!containerRef.current) return;
-    if (!document.fullscreenElement) {
-      containerRef.current.requestFullscreen?.().catch(() => {});
-    } else {
-      document.exitFullscreen?.().catch(() => {});
+    try {
+      if (containerRef.current.requestFullscreen) {
+        await containerRef.current.requestFullscreen();
+      }
+      setIsFullscreen(true);
+    } catch {
+      // Graceful fallback if browser blocks native Fullscreen API
+      setIsFullscreen(true);
     }
+  };
+
+  const handleExitFullscreen = async () => {
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // ignore
+    }
+    setIsFullscreen(false);
   };
 
   const selectedInfo = selectedId ? COMPONENT_INFO[selectedId] : null;
   const hoveredInfo = hoveredId ? COMPONENT_INFO[hoveredId] : null;
   const highlightedId = demoState?.highlightedComponent || null;
+  const isPlaying = Boolean(demoState?.active && !demoState?.paused);
 
   return (
     <div
       ref={containerRef}
       className={`flex flex-col gap-3 ${
-        presentationMode
-          ? 'fixed inset-0 z-50 bg-[#f6f7f4] p-4 sm:p-5'
-          : isFullscreen
-            ? 'fixed inset-0 z-50 bg-[#f6f7f4] p-4'
-            : 'relative'
+        isFullscreen ? 'fixed inset-0 z-50 h-screen w-screen bg-[#eef3ee] p-3 sm:p-4' : 'relative'
       }`}
     >
-      {/* Presentation Mode Compact Header */}
-      {presentationMode && (
-        <div className="relative z-40 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-2.5 shadow-sm">
-          <div className="flex items-center gap-4">
-            <span className="text-sm font-extrabold tracking-tight text-forest-950">
-              AquaGrow Presentation Mode
-            </span>
-            <div className="hidden md:flex items-center gap-3 border-l border-stone-200 pl-4 font-mono text-xs tabular-nums text-stone-700">
-              <span>Moisture: <strong>{simState.soilMoisture.toFixed(1)}%</strong></span>
-              <span>Tank: <strong>{simState.tankLevel.toFixed(1)}%</strong></span>
-              <span>Temp: <strong>{simState.temperature.toFixed(0)}°C</strong></span>
-              <span>
-                Pump:{' '}
-                <strong className={simState.pumpOn ? 'text-emerald-700' : 'text-stone-500'}>
-                  {simState.pumpOn ? 'ON' : 'OFF'}
-                </strong>
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={demoState?.active ? onCancelDemo : onRunDemo}
-              className={`btn-tactile inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold ${
-                demoState?.active
-                  ? 'bg-amber-500 text-stone-950'
-                  : 'bg-forest-900 text-white hover:bg-emerald-800'
-              }`}
-            >
-              {demoState?.active ? (
-                <>
-                  <Square className="h-3 w-3" /> Stop Demo
-                </>
-              ) : (
-                <>
-                  <Play className="h-3 w-3 fill-current" /> Run Complete Demonstration
-                </>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={onTogglePresentation}
-              className="btn-tactile rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-800 hover:bg-stone-100"
-            >
-              Exit Presentation Mode
-            </button>
-          </div>
-        </div>
+      {/* Normal Mode Toolbar (Hidden in Fullscreen Presentation Mode) */}
+      {!isFullscreen && (
+        <ModelControls
+          onCameraPreset={handleCameraPreset}
+          onZoomIn={() => handleZoom('in')}
+          onZoomOut={() => handleZoom('out')}
+          labelMode={labelMode}
+          onChangeLabelMode={setLabelMode}
+          showWaterFlow={showWaterFlow}
+          onToggleWaterFlow={() => setShowWaterFlow((v) => !v)}
+          onEnterFullscreen={handleEnterFullscreen}
+          activeView={activeView}
+        />
       )}
-
-      {/* Layer 4 (z-30): 3D Toolbar & Camera Controls */}
-      <ModelControls
-        onCameraPreset={handleCameraPreset}
-        onZoomIn={() => handleZoom('in')}
-        onZoomOut={() => handleZoom('out')}
-        labelMode={labelMode}
-        onChangeLabelMode={setLabelMode}
-        showWaterFlow={showWaterFlow}
-        onToggleWaterFlow={() => setShowWaterFlow((v) => !v)}
-        isFullscreen={isFullscreen}
-        onToggleFullscreen={handleToggleFullscreen}
-        presentationMode={presentationMode}
-        onTogglePresentation={onTogglePresentation}
-        activeView={activeView}
-      />
 
       {/* Dedicated 3D Viewport Wrapper */}
       <div
         className={`relative z-0 w-full rounded-2xl border border-stone-200 bg-gradient-to-b from-[#eef3ee] to-[#e4ebe4] shadow-sm ${
-          presentationMode || isFullscreen
-            ? 'flex-1 min-h-0'
-            : 'h-[500px] sm:h-[580px] lg:h-[640px]'
+          isFullscreen ? 'flex-1 min-h-0' : 'h-[500px] sm:h-[580px] lg:h-[640px]'
         } ${hoveredId ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'}`}
       >
         {/* Layer 1 & 2 (z-0 / z-10): 3D Canvas & Drei Html Labels */}
@@ -329,7 +323,7 @@ export default function FarmScene({
                   <CropRows
                     paused={simState.paused}
                     soilMoisture={simState.soilMoisture}
-                    labelMode={labelMode}
+                    labelMode={isFullscreen ? 'minimal' : labelMode}
                     selectedId={selectedId}
                     hoveredId={hoveredId}
                     highlightedId={highlightedId}
@@ -339,9 +333,9 @@ export default function FarmScene({
 
                   <DripPipes
                     pumpOn={simState.pumpOn}
-                    showWaterFlow={showWaterFlow}
+                    showWaterFlow={isFullscreen ? true : showWaterFlow}
                     paused={simState.paused}
-                    labelMode={labelMode}
+                    labelMode={isFullscreen ? 'minimal' : labelMode}
                     selectedId={selectedId}
                     hoveredId={hoveredId}
                     highlightedId={highlightedId}
@@ -353,7 +347,7 @@ export default function FarmScene({
                     tankLevel={simState.tankLevel}
                     pumpOn={simState.pumpOn}
                     paused={simState.paused}
-                    labelMode={labelMode}
+                    labelMode={isFullscreen ? 'minimal' : labelMode}
                     selectedId={selectedId}
                     hoveredId={hoveredId}
                     highlightedId={highlightedId}
@@ -365,7 +359,7 @@ export default function FarmScene({
                     pumpOn={simState.pumpOn}
                     tankEmptyWarning={simState.tankEmptyWarning}
                     paused={simState.paused}
-                    labelMode={labelMode}
+                    labelMode={isFullscreen ? 'minimal' : labelMode}
                     selectedId={selectedId}
                     hoveredId={hoveredId}
                     highlightedId={highlightedId}
@@ -376,7 +370,7 @@ export default function FarmScene({
                   <SoilSensor
                     soilMoisture={simState.soilMoisture}
                     startThreshold={simState.startThreshold}
-                    labelMode={labelMode}
+                    labelMode={isFullscreen ? 'minimal' : labelMode}
                     selectedId={selectedId}
                     hoveredId={hoveredId}
                     highlightedId={highlightedId}
@@ -387,7 +381,7 @@ export default function FarmScene({
                   <DHT22Sensor
                     temperature={simState.temperature}
                     humidity={simState.humidity}
-                    labelMode={labelMode}
+                    labelMode={isFullscreen ? 'minimal' : labelMode}
                     selectedId={selectedId}
                     hoveredId={hoveredId}
                     highlightedId={highlightedId}
@@ -397,7 +391,7 @@ export default function FarmScene({
 
                   <ESP32Board
                     paused={simState.paused}
-                    labelMode={labelMode}
+                    labelMode={isFullscreen ? 'minimal' : labelMode}
                     selectedId={selectedId}
                     hoveredId={hoveredId}
                     highlightedId={highlightedId}
@@ -408,7 +402,7 @@ export default function FarmScene({
                   <RelayModule
                     relayOn={simState.relayOn}
                     tankEmptyWarning={simState.tankEmptyWarning}
-                    labelMode={labelMode}
+                    labelMode={isFullscreen ? 'minimal' : labelMode}
                     selectedId={selectedId}
                     hoveredId={hoveredId}
                     highlightedId={highlightedId}
@@ -427,51 +421,86 @@ export default function FarmScene({
                   minDistance={4.2}
                   maxDistance={19}
                   maxPolarAngle={Math.PI / 2 - 0.05}
+                  onStart={() => {
+                    userInteractingRef.current = true;
+                  }}
+                  onEnd={() => {
+                    userInteractingRef.current = false;
+                  }}
                 />
-                <CameraRig cameraAction={cameraAction} controlsRef={controlsRef} />
+                <CameraRig
+                  cameraAction={cameraAction}
+                  demoCameraFocus={demoState?.active ? demoState?.cameraFocus : null}
+                  userInteractingRef={userInteractingRef}
+                  controlsRef={controlsRef}
+                />
               </Canvas>
             </Suspense>
           </SceneErrorBoundary>
         </div>
 
-        {/* Layer 3 (z-20): Floating Status, Voice Controls, Subtitles, Demo Banner & Inspector */}
+        {/* Layer 3 & 4 (z-20 / z-30): Floating Status, Playback Controls, Subtitles & Inspector */}
         <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-3">
-          {/* Top row: Status + Legend on left; Voice & Demo card on right */}
+          {/* Top Row */}
           <div className="flex flex-wrap items-start justify-between gap-2">
+            {/* Top-Left: Live System Readout */}
             <div className="flex flex-col gap-2">
-              <div className="inline-flex w-fit items-center gap-2 rounded-lg border border-stone-200/80 bg-white/90 px-3 py-1.5 text-xs font-semibold text-stone-800 shadow-sm backdrop-blur">
-                <span
-                  className={`h-2.5 w-2.5 rounded-full ${
-                    simState.tankEmptyWarning
-                      ? 'bg-red-500 animate-pulse'
+              <div className="inline-flex w-fit flex-wrap items-center gap-3 rounded-xl border border-stone-200/90 bg-white/90 px-3.5 py-2 text-xs font-semibold text-stone-800 shadow-sm backdrop-blur">
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className={`h-2.5 w-2.5 rounded-full ${
+                      simState.tankEmptyWarning
+                        ? 'bg-red-500 animate-pulse'
+                        : simState.pumpOn
+                          ? 'bg-emerald-600 animate-pulse'
+                          : 'bg-stone-400'
+                    }`}
+                  />
+                  <span>
+                    {simState.tankEmptyWarning
+                      ? 'Water tank empty – irrigation stopped'
                       : simState.pumpOn
-                        ? 'bg-emerald-600 animate-pulse'
-                        : 'bg-stone-400'
-                  }`}
-                />
-                <span>
-                  {simState.tankEmptyWarning
-                    ? 'Water tank empty – irrigation stopped'
-                    : simState.pumpOn
-                      ? 'Irrigation Active'
-                      : 'System Monitoring'}
+                        ? 'Pump ON'
+                        : 'Pump OFF'}
+                  </span>
                 </span>
+                <span className="border-l border-stone-200 pl-3 font-mono tabular-nums text-stone-700">
+                  Moisture: <strong>{simState.soilMoisture.toFixed(1)}%</strong>
+                </span>
+                <span className="border-l border-stone-200 pl-3 font-mono tabular-nums text-stone-700">
+                  Tank: <strong>{simState.tankLevel.toFixed(1)}%</strong>
+                </span>
+                {isFullscreen && (
+                  <>
+                    <span className="hidden sm:inline border-l border-stone-200 pl-3 font-mono tabular-nums text-stone-700">
+                      Temp: <strong>{simState.temperature.toFixed(1)}°C</strong>
+                    </span>
+                    <span className="hidden sm:inline border-l border-stone-200 pl-3 font-mono tabular-nums text-stone-700">
+                      Humidity: <strong>{simState.humidity.toFixed(1)}%</strong>
+                    </span>
+                    <span className="hidden md:inline border-l border-stone-200 pl-3 font-mono tabular-nums text-stone-700">
+                      Relay: <strong>{simState.relayOn ? 'ON' : 'OFF'}</strong>
+                    </span>
+                  </>
+                )}
               </div>
 
-              <div className="hidden sm:flex w-fit flex-wrap items-center gap-3 rounded-lg border border-stone-200/80 bg-white/85 px-3 py-1.5 text-[11px] font-medium text-stone-700 shadow-sm backdrop-blur">
-                <span className="flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-sky-600" /> Water Flow
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-amber-500" /> Control Signals
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-emerald-600" /> Active
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-red-500" /> Fault / Empty
-                </span>
-              </div>
+              {!isFullscreen && (
+                <div className="hidden sm:flex w-fit flex-wrap items-center gap-3 rounded-lg border border-stone-200/80 bg-white/85 px-3 py-1.5 text-[11px] font-medium text-stone-700 shadow-sm backdrop-blur">
+                  <span className="flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-sky-600" /> Water Flow
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-amber-500" /> Control Signals
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-emerald-600" /> Active
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-red-500" /> Fault / Empty
+                  </span>
+                </div>
+              )}
 
               {hoveredInfo && !selectedInfo && (
                 <div className="animate-popover inline-flex w-fit items-center gap-2 rounded-lg border border-emerald-300 bg-stone-900/90 px-3 py-1.5 text-xs font-semibold text-white shadow-md backdrop-blur">
@@ -482,61 +511,20 @@ export default function FarmScene({
               )}
             </div>
 
-            {/* Voice Controls & Active Demo Stage Card */}
+            {/* Top-Right: Exit Fullscreen (only in Fullscreen) + Active Demo Stage Card */}
             <div className="pointer-events-auto flex flex-col items-end gap-2">
-              {/* Compact Voice Control Pill */}
-              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-stone-200/90 bg-white/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur-md">
+              {isFullscreen && (
                 <button
                   type="button"
-                  onClick={voice.toggleSound}
-                  className={`btn-tactile inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold ${
-                    voice.soundEnabled
-                      ? 'bg-emerald-50 text-forest-900'
-                      : 'bg-stone-100 text-stone-600'
-                  }`}
+                  onClick={handleExitFullscreen}
+                  title="Exit Fullscreen (Esc)"
+                  className="btn-tactile inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white/95 px-3 py-2 text-xs font-bold text-stone-800 shadow-sm backdrop-blur hover:bg-stone-100"
                 >
-                  {voice.soundEnabled ? (
-                    <Volume2 className="h-3.5 w-3.5 text-emerald-700" />
-                  ) : (
-                    <VolumeX className="h-3.5 w-3.5 text-stone-500" />
-                  )}
-                  <span>{voice.soundEnabled ? 'Sound ON' : 'Sound OFF'}</span>
+                  <Minimize2 className="h-3.5 w-3.5" />
+                  <span>Exit</span>
                 </button>
+              )}
 
-                {voice.voiceStatus === 'speaking' && (
-                  <button
-                    type="button"
-                    onClick={voice.pauseVoice}
-                    className="btn-tactile inline-flex items-center gap-1 rounded-lg bg-stone-100 px-2 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-200"
-                  >
-                    <Pause className="h-3 w-3" /> Pause Voice
-                  </button>
-                )}
-
-                {voice.voiceStatus === 'paused' && (
-                  <button
-                    type="button"
-                    onClick={voice.resumeVoice}
-                    className="btn-tactile inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
-                  >
-                    <Play className="h-3 w-3" /> Resume Voice
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={onRunDemo}
-                  className="btn-tactile inline-flex items-center gap-1 rounded-lg bg-stone-800 px-2 py-1 text-[11px] font-semibold text-white hover:bg-stone-900"
-                >
-                  <RotateCcw className="h-3 w-3" /> Replay Explanation
-                </button>
-
-                <span className="hidden sm:inline border-l border-stone-200 pl-2 text-[10px] font-medium uppercase tracking-wider text-stone-500">
-                  {voice.voiceStatus}
-                </span>
-              </div>
-
-              {/* Demo Stage & Live Subtitle Card */}
               {(demoState?.active || demoState?.completed) && (
                 <div className="animate-popover w-80 max-w-[calc(100vw-2.5rem)] rounded-xl border border-amber-300 bg-white/95 p-3.5 shadow-xl backdrop-blur-md">
                   <div className="flex items-start justify-between gap-2">
@@ -544,20 +532,26 @@ export default function FarmScene({
                       {demoState.completed ? (
                         <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                       ) : (
-                        <span className="h-2.5 w-2.5 rounded-full bg-amber-500 animate-pulse" />
+                        <span
+                          className={`h-2.5 w-2.5 rounded-full ${
+                            demoState.paused ? 'bg-amber-400' : 'bg-amber-500 animate-pulse'
+                          }`}
+                        />
                       )}
                       <span className="text-[11px] font-extrabold uppercase tracking-wider text-forest-900">
                         {demoState.stageTitle} ({demoState.stage}/{demoState.totalStages})
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={onCancelDemo}
-                      title="Close Demo Banner"
-                      className="rounded p-0.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
+                    {!isFullscreen && (
+                      <button
+                        type="button"
+                        onClick={onCancelDemo}
+                        title="Close Demo Banner"
+                        className="rounded p-0.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
 
                   {/* Live Narration Subtitle */}
@@ -580,39 +574,82 @@ export default function FarmScene({
                   {demoState.completed && demoState.finalReadings && (
                     <div className="mt-2.5 rounded-lg bg-emerald-50 p-2 font-mono text-[11px] tabular-nums text-forest-900">
                       Final: Moisture {demoState.finalReadings.soilMoisture.toFixed(1)}% • Tank{' '}
-                      {demoState.finalReadings.tankLevel.toFixed(1)}%
+                      {demoState.finalReadings.tankLevel.toFixed(1)}% • Pump OFF
                     </div>
                   )}
-
-                  <div className="mt-2.5 flex items-center justify-end gap-2">
-                    {demoState.active ? (
-                      <button
-                        type="button"
-                        onClick={onCancelDemo}
-                        className="btn-tactile inline-flex items-center gap-1 rounded-lg bg-stone-800 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-stone-900"
-                      >
-                        <Square className="h-3 w-3" /> Cancel Demo
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={onRunDemo}
-                        className="btn-tactile inline-flex items-center gap-1 rounded-lg bg-forest-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-800"
-                      >
-                        <RotateCcw className="h-3 w-3" /> Replay Demo
-                      </button>
-                    )}
-                  </div>
                 </div>
               )}
             </div>
           </div>
 
-          {/* Bottom row: Interaction hint on left; Unclipped Inspector Card on right */}
-          <div className="flex items-end justify-between gap-3">
-            <div className="hidden rounded-lg bg-stone-900/75 px-3 py-1.5 text-[11px] text-stone-100 backdrop-blur sm:block">
-              Drag to rotate • Scroll to zoom • Right-click to pan • Click any component to inspect
-            </div>
+          {/* Bottom Row: ONLY THREE Playback Controls in Fullscreen + Inspector Card */}
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            {/* Minimal Floating 3-Button Playback Bar (Always visible in Fullscreen, and shown when demo is active) */}
+            {(isFullscreen || demoState?.active || demoState?.completed) && (
+              <div className="pointer-events-auto relative z-30 flex items-center gap-2 rounded-2xl border border-stone-200/90 bg-white/95 p-2 shadow-xl backdrop-blur-md">
+                {/* BUTTON 1: REPLAY */}
+                <button
+                  type="button"
+                  onClick={onRunDemo}
+                  className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-stone-100 px-3.5 py-2 text-xs font-bold text-stone-800 hover:bg-stone-200"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  <span>Replay</span>
+                </button>
+
+                {/* BUTTON 2: PLAY / PAUSE */}
+                <button
+                  type="button"
+                  onClick={onTogglePlayPause}
+                  className={`btn-tactile inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white shadow-sm ${
+                    isPlaying
+                      ? 'bg-amber-600 hover:bg-amber-700'
+                      : 'bg-forest-900 hover:bg-emerald-800'
+                  }`}
+                >
+                  {isPlaying ? (
+                    <>
+                      <Pause className="h-4 w-4" />
+                      <span>Pause</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-4 w-4 fill-current" />
+                      <span>Play</span>
+                    </>
+                  )}
+                </button>
+
+                {/* BUTTON 3: SOUND ON / OFF */}
+                <button
+                  type="button"
+                  onClick={onToggleSound}
+                  className={`btn-tactile inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold ${
+                    voice.soundEnabled
+                      ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                      : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+                  }`}
+                >
+                  {voice.soundEnabled ? (
+                    <>
+                      <Volume2 className="h-4 w-4" />
+                      <span>Sound ON</span>
+                    </>
+                  ) : (
+                    <>
+                      <VolumeX className="h-4 w-4" />
+                      <span>Sound OFF</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+
+            {!isFullscreen && !demoState?.active && !demoState?.completed && (
+              <div className="hidden rounded-lg bg-stone-900/75 px-3 py-1.5 text-[11px] text-stone-100 backdrop-blur sm:block">
+                Drag to rotate • Scroll to zoom • Right-click to pan • Click any component to inspect
+              </div>
+            )}
 
             {selectedInfo && (
               <div className="pointer-events-auto animate-popover max-h-[340px] w-80 sm:w-96 max-w-[calc(100vw-2.5rem)] overflow-y-auto rounded-xl border border-stone-200 bg-white/95 p-4 shadow-xl backdrop-blur-md">

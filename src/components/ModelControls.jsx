@@ -6,14 +6,12 @@ import {
   Tag,
   Droplets,
   Maximize2,
-  Minimize2,
   Box,
   ArrowUp,
   ArrowRight,
   Compass,
   ChevronDown,
   Check,
-  Presentation,
 } from 'lucide-react';
 
 const LABEL_MODES = [
@@ -30,10 +28,7 @@ export default function ModelControls({
   onChangeLabelMode,
   showWaterFlow,
   onToggleWaterFlow,
-  isFullscreen,
-  onToggleFullscreen,
-  presentationMode,
-  onTogglePresentation,
+  onEnterFullscreen,
   activeView,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -95,7 +90,7 @@ export default function ModelControls({
         </button>
       </div>
 
-      {/* Zoom, Label Modes, Water Flow & Presentation Mode */}
+      {/* Zoom, Label Modes, Water Flow & Fullscreen Presentation */}
       <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
@@ -118,7 +113,7 @@ export default function ModelControls({
 
         <div className="mx-0.5 hidden h-5 w-px bg-stone-200 sm:block" />
 
-        {/* 3-Mode Label Dropdown (Layer 4 z-30 ensures it renders above Canvas & Html labels) */}
+        {/* 3-Mode Label Dropdown */}
         <div className="relative" ref={menuRef}>
           <button
             type="button"
@@ -183,31 +178,13 @@ export default function ModelControls({
 
         <button
           type="button"
-          onClick={onTogglePresentation}
-          className={`btn-tactile inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
-            presentationMode
-              ? 'bg-amber-600 text-white shadow-sm hover:bg-amber-700'
-              : 'bg-stone-900 text-white hover:bg-stone-800'
-          }`}
+          onClick={onEnterFullscreen}
+          title="Fullscreen Presentation Mode"
+          className="btn-tactile inline-flex items-center gap-1.5 rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-stone-800"
         >
-          <Presentation className="h-3.5 w-3.5" />
-          <span>{presentationMode ? 'Exit Presentation' : 'Presentation Mode'}</span>
+          <Maximize2 className="h-3.5 w-3.5" />
+          <span>Fullscreen</span>
         </button>
-
-        {!presentationMode && (
-          <button
-            type="button"
-            onClick={onToggleFullscreen}
-            title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-            className="btn-tactile inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
-          >
-            {isFullscreen ? (
-              <Minimize2 className="h-3.5 w-3.5" />
-            ) : (
-              <Maximize2 className="h-3.5 w-3.5" />
-            )}
-          </button>
-        )}
       </div>
     </div>
   );

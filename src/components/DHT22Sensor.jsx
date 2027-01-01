@@ -62,7 +62,7 @@ export default function DHT22Sensor({
         position={[4.75, 1.48, 0.65]}
         title="DHT22"
         shortTitle="DHT22"
-        subtitle={`${Math.round(temperature)}°C / ${Math.round(humidity)}%`}
+        subtitle={`${Math.round(temperature)}°C / ${Math.round(humidity)}% humidity`}
         labelMode={labelMode}
         isSelected={selectedId === 'dht22'}
         isHighlighted={isHighlighted}

@@ -81,7 +81,7 @@ export default function SoilSensor({
         position={[-0.35, 1.38, -0.5]}
         title="SOIL SENSOR"
         shortTitle="SOIL SENSOR"
-        subtitle={`${Math.round(soilMoisture)}%`}
+        subtitle={`${soilMoisture.toFixed(1)}% moisture`}
         labelMode={labelMode}
         isSelected={selectedId === 'soil_sensor'}
         isHighlighted={isHighlighted}
