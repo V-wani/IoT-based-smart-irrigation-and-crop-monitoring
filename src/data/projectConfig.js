@@ -14,11 +14,11 @@ export const DEFAULT_SIMULATION_STATE = {
 };
 
 export const TEAM_MEMBERS = [
-  { name: 'Vaibhav Wani', rollNumber: 'CO3352', role: 'IoT Architecture & Control Logic', initials: 'VW' },
   { name: 'Rahul Kumar', rollNumber: 'CO3306', role: 'Sensor Integration & Simulation', initials: 'RK' },
-  { name: 'Piyush Rawat', rollNumber: 'CO3308', role: '3D Visualization & UI Design', initials: 'PR' },
+  { name: 'Piyush Raorane', rollNumber: 'CO3308', role: '3D Visualization & UI Design', initials: 'PR' },
   { name: 'Piyush Soni', rollNumber: 'CO3335', role: 'Dashboard & Data Analytics', initials: 'PS' },
-  { name: 'Vaibhav', rollNumber: 'CO3371', role: 'Testing & Patent Documentation', initials: 'VB' },
+  { name: 'Vaibhav Wani', rollNumber: 'CO3352', role: 'IoT Architecture & Control Logic', initials: 'VW' },
+  { name: 'Vedant Bhele', rollNumber: 'CO3373', role: 'Testing & Patent Documentation', initials: 'VB' },
 ];
 
 export const PATENT_PROJECT_INFO = {
