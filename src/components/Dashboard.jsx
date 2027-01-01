@@ -3,6 +3,8 @@ import { AlertTriangle } from 'lucide-react';
 import SensorCards from './SensorCards';
 import SensorCharts from './SensorCharts';
 import SimulationControls from './SimulationControls';
+import SoilMoistureControls from './SoilMoistureControls';
+import QuickScenarios from './QuickScenarios';
 
 export default function Dashboard({ simState, history, statusMessage, actions }) {
   return (
@@ -23,7 +25,7 @@ export default function Dashboard({ simState, history, statusMessage, actions })
 
       {/* Tank-Empty Safety Warning Banner */}
       {simState.tankEmptyWarning && (
-        <div className="mb-6 flex items-center gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3.5 text-red-900 shadow-sm">
+        <div className="animate-popover mb-6 flex items-center gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3.5 text-red-900 shadow-sm">
           <AlertTriangle className="h-5 w-5 shrink-0 text-red-600" />
           <div className="text-sm font-bold">
             Water tank empty – irrigation stopped
@@ -35,15 +37,31 @@ export default function Dashboard({ simState, history, statusMessage, actions })
       )}
 
       {/* 7 Live Telemetry Cards */}
-      <SensorCards simState={simState} />
+      <SensorCards simState={simState} history={history} />
 
-      {/* Controls + Real-time Chart */}
+      {/* Dedicated Soil Moisture Controls + Quick Scenarios */}
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-6">
+        <div className="lg:col-span-5">
+          <SoilMoistureControls
+            soilMoisture={simState.soilMoisture}
+            startThreshold={simState.startThreshold}
+            stopThreshold={simState.stopThreshold}
+            onAdjustMoisture={actions.adjustSoilMoisture}
+            onSetMoisture={actions.setSoilMoisture}
+          />
+        </div>
+        <div className="lg:col-span-7">
+          <SensorCharts history={history} />
+        </div>
+      </div>
+
+      {/* Environment & Controller Settings */}
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-5">
           <SimulationControls simState={simState} actions={actions} />
         </div>
-        <div className="lg:col-span-6">
-          <SensorCharts history={history} />
+        <div className="lg:col-span-7">
+          <QuickScenarios simState={simState} onApplyScenario={actions.applyScenario} />
         </div>
       </div>
     </section>
