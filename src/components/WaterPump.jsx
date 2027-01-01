@@ -87,7 +87,7 @@ export default function WaterPump({
       </mesh>
 
       <ComponentLabel
-        position={[0, 1.05, 0]}
+        position={[-0.15, 1.25, 0]}
         title="WATER PUMP"
         shortTitle="WATER PUMP"
         subtitle={tankEmptyWarning ? 'FAULT' : pumpOn ? 'ON' : 'OFF'}

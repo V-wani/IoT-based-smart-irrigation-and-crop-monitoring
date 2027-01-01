@@ -79,7 +79,7 @@ export default function ESP32Board({
       </mesh>
 
       <ComponentLabel
-        position={[2.95 - 2.95, 0.62, 0]}
+        position={[-0.2, 0.56, 0.3]}
         title="ESP32"
         shortTitle="ESP32"
         subtitle="Controller"

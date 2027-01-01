@@ -111,7 +111,7 @@ export default function WaterTank({
       ))}
 
       <ComponentLabel
-        position={[0, 2.45, 0]}
+        position={[0, 2.55, 0]}
         title="WATER TANK"
         shortTitle="WATER TANK"
         subtitle={`${Math.round(tankLevel)}%`}

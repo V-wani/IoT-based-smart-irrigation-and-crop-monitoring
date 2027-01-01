@@ -175,7 +175,7 @@ export default function DripPipes({
       </instancedMesh>
 
       <ComponentLabel
-        position={[1.5, 1.25, 1.65]}
+        position={[0.95, 1.15, 1.85]}
         title="DRIP IRRIGATION"
         shortTitle="DRIP IRRIGATION"
         subtitle={pumpOn ? 'FLOWING' : 'IDLE'}

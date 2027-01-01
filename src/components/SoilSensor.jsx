@@ -78,7 +78,7 @@ export default function SoilSensor({
       </mesh>
 
       <ComponentLabel
-        position={[-0.35, 1.35, -0.5]}
+        position={[-0.35, 1.38, -0.5]}
         title="SOIL SENSOR"
         shortTitle="SOIL SENSOR"
         subtitle={`${Math.round(soilMoisture)}%`}

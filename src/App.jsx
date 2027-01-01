@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { CheckCircle2, Loader2, Play } from 'lucide-react';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
@@ -12,7 +12,9 @@ import Footer from './components/Footer';
 import { useIrrigationSimulation } from './hooks/useIrrigationSimulation';
 
 export default function App() {
-  const { simState, demoState, history, statusMessage, actions } = useIrrigationSimulation();
+  const { simState, demoState, voice, history, statusMessage, actions } =
+    useIrrigationSimulation();
+  const [presentationMode, setPresentationMode] = useState(false);
 
   const handleStartSimulation = () => {
     actions.runIrrigationDemo();
@@ -25,56 +27,50 @@ export default function App() {
   };
 
   return (
-    <div className="relative min-h-screen bg-[#f6f8f6] text-slate-900">
-      {/* Subtle ambient background accent */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-96 bg-gradient-to-b from-emerald-50/60 to-transparent"
-      />
-
+    <div className="relative min-h-screen bg-[#f6f7f4] text-stone-900">
       <Navbar paused={simState.paused} />
 
       <main>
         <Hero simState={simState} onStartSimulation={handleStartSimulation} />
 
         {/* Interactive 3D Miniature IoT Farm */}
-        <section id="model-section" className="mx-auto max-w-7xl px-4 pt-12 sm:px-6 lg:px-8">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+        <section id="model-section" className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8">
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-forest-800">
                 Interactive 3D Engineering Model
-              </span>
-              <h2 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">
+              </p>
+              <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-stone-900 sm:text-3xl">
                 Miniature Smart Irrigation &amp; IoT Control Farm
               </h2>
-              <p className="mt-1 text-xs text-slate-500">
-                Hover or click any 3D component (ESP32, Relay, Pump, Tank, Sensors) to inspect its I/O &amp; live status.
+              <p className="mt-1 text-xs text-stone-500">
+                Rotate, zoom, or click any component to inspect its input, output, and live simulated status.
               </p>
             </div>
 
             <button
               type="button"
               onClick={demoState.active ? actions.cancelDemo : actions.runIrrigationDemo}
-              className={`btn-tactile inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-extrabold shadow-md ${
+              className={`btn-tactile inline-flex items-center gap-2 rounded-xl px-5 py-3 text-xs sm:text-sm font-extrabold shadow-sm ${
                 demoState.active
-                  ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
-                  : 'bg-forest-900 text-white hover:bg-emerald-700'
+                  ? 'bg-amber-500 text-stone-950 hover:bg-amber-400'
+                  : 'bg-forest-900 text-white hover:bg-emerald-800'
               }`}
             >
               {demoState.active ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  DEMO RUNNING (STAGE {demoState.stage}/7) – CANCEL
+                  RUNNING ({demoState.stage}/{demoState.totalStages}) – CANCEL
                 </>
               ) : demoState.completed ? (
                 <>
                   <CheckCircle2 className="h-4 w-4 text-emerald-300" />
-                  RUN IRRIGATION DEMO
+                  RUN COMPLETE DEMONSTRATION
                 </>
               ) : (
                 <>
                   <Play className="h-4 w-4 fill-current" />
-                  RUN IRRIGATION DEMO
+                  RUN COMPLETE DEMONSTRATION
                 </>
               )}
             </button>
@@ -83,8 +79,11 @@ export default function App() {
           <FarmScene
             simState={simState}
             demoState={demoState}
+            voice={voice}
             onRunDemo={actions.runIrrigationDemo}
             onCancelDemo={actions.cancelDemo}
+            presentationMode={presentationMode}
+            onTogglePresentation={() => setPresentationMode((v) => !v)}
           />
         </section>
 

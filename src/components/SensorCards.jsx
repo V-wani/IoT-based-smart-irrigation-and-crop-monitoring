@@ -126,8 +126,9 @@ export default function SensorCards({ simState, history = [] }) {
         </div>
         <span
           className={`mt-2 inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${toneClasses[tankStatus.tone]}`}
+          title="Simulated water availability input (a physical prototype would use a dedicated tank-level sensor)"
         >
-          {tankStatus.label}
+          {tankStatus.label} (Sim)
         </span>
       </div>
 

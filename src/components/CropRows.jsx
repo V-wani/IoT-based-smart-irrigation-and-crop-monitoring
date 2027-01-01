@@ -41,7 +41,7 @@ export default function CropRows({
       )}
 
       <ComponentLabel
-        position={[-2.2, 1.5, -1.5]}
+        position={[-2.5, 1.55, -1.65]}
         title="CROP ROWS"
         shortTitle="CROP ROWS"
         subtitle="4 Beds"

@@ -59,7 +59,7 @@ export default function DHT22Sensor({
       </mesh>
 
       <ComponentLabel
-        position={[4.65, 1.08, 0.7]}
+        position={[4.75, 1.48, 0.65]}
         title="DHT22"
         shortTitle="DHT22"
         subtitle={`${Math.round(temperature)}°C / ${Math.round(humidity)}%`}

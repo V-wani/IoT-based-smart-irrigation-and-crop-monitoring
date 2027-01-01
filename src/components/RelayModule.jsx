@@ -78,7 +78,7 @@ export default function RelayModule({
       </mesh>
 
       <ComponentLabel
-        position={[4.15, 0.75, 1.45]}
+        position={[4.25, 0.95, 1.75]}
         title="RELAY"
         shortTitle="RELAY"
         subtitle={tankEmptyWarning ? 'LOCKED' : relayOn ? 'ON' : 'OFF'}

@@ -6,6 +6,7 @@ import {
   normalizeThresholds,
   stepSimulationState,
 } from '../utils/irrigationLogic';
+import { NARRATION_SEGMENTS, useVoiceNarration } from './useVoiceNarration';
 
 function formatTimestamp(date) {
   return date.toLocaleTimeString([], {
@@ -40,10 +41,11 @@ function applyControl(state) {
 const INITIAL_DEMO_STATE = {
   active: false,
   stage: 0,
+  totalStages: NARRATION_SEGMENTS.length,
   stageTitle: '',
   message: '',
   highlightedComponent: null,
-  signalStep: null, // 'sensor_to_esp32' | 'esp32_to_relay' | null
+  signalStep: null,
   completed: false,
   finalReadings: null,
 };
@@ -61,20 +63,31 @@ export function useIrrigationSimulation() {
     },
   ]);
 
-  const demoTimersRef = useRef([]);
+  const voice = useVoiceNarration();
+  const demoTimerRef = useRef(null);
+  const demoActiveRef = useRef(false);
 
-  const clearDemoTimers = useCallback(() => {
-    demoTimersRef.current.forEach((id) => clearTimeout(id));
-    demoTimersRef.current = [];
+  const clearDemoTimer = useCallback(() => {
+    if (demoTimerRef.current) {
+      clearTimeout(demoTimerRef.current);
+      demoTimerRef.current = null;
+    }
   }, []);
 
   const cancelDemo = useCallback(() => {
-    clearDemoTimers();
+    demoActiveRef.current = false;
+    clearDemoTimer();
+    voice.stopSpeech();
+    voice.setCurrentSubtitle('');
     setDemoState(INITIAL_DEMO_STATE);
-  }, [clearDemoTimers]);
+  }, [clearDemoTimer, voice]);
 
-  // Cleanup on unmount
-  useEffect(() => () => clearDemoTimers(), [clearDemoTimers]);
+  useEffect(() => {
+    return () => {
+      demoActiveRef.current = false;
+      clearDemoTimer();
+    };
+  }, [clearDemoTimer]);
 
   // Simulation tick every 1 second
   useEffect(() => {
@@ -102,140 +115,110 @@ export function useIrrigationSimulation() {
     return () => clearInterval(interval);
   }, []);
 
-  // Watch Stage 5 -> Stage 6 -> Stage 7 transition during active demo using real control logic
-  useEffect(() => {
-    if (!demoState.active || demoState.stage !== 5) return;
+  const runSegment = useCallback(
+    (index) => {
+      if (!demoActiveRef.current) return;
 
-    if (simState.soilMoisture >= simState.stopThreshold || !simState.pumpOn) {
+      if (index >= NARRATION_SEGMENTS.length) {
+        demoActiveRef.current = false;
+        setSimState((prev) => {
+          const finalized = applyControl({
+            ...prev,
+            soilMoisture: Math.max(prev.soilMoisture, prev.stopThreshold),
+            paused: false,
+          });
+          setDemoState({
+            active: false,
+            stage: NARRATION_SEGMENTS.length,
+            totalStages: NARRATION_SEGMENTS.length,
+            stageTitle: 'DEMONSTRATION COMPLETE',
+            message: 'Complete AquaGrow irrigation sequence finished successfully.',
+            highlightedComponent: null,
+            signalStep: null,
+            completed: true,
+            finalReadings: {
+              soilMoisture: finalized.soilMoisture,
+              tankLevel: finalized.tankLevel,
+              temperature: finalized.temperature,
+              humidity: finalized.humidity,
+            },
+          });
+          return finalized;
+        });
+        return;
+      }
+
+      const seg = NARRATION_SEGMENTS[index];
+
+      // Apply state transitions synchronized with each narration segment
+      if (seg.id === 'intro') {
+        setSimState((prev) =>
+          applyControl({
+            ...prev,
+            mode: 'automatic',
+            soilMoisture: 20,
+            tankLevel: Math.max(prev.tankLevel, 85),
+            startThreshold: 35,
+            stopThreshold: 45,
+            paused: true,
+          })
+        );
+      } else if (seg.id === 'step7') {
+        // Start real moisture climb & tank decrease during Step 7
+        setSimState((prev) => ({
+          ...prev,
+          paused: false,
+        }));
+      } else if (seg.id === 'step8') {
+        // Ensure moisture reaches 45% stop threshold so pump & relay switch OFF
+        setSimState((prev) =>
+          applyControl({
+            ...prev,
+            soilMoisture: Math.max(prev.soilMoisture, prev.stopThreshold),
+            paused: false,
+          })
+        );
+      }
+
       setDemoState({
         active: true,
-        stage: 6,
-        stageTitle: 'STAGE 6 – MOISTURE TARGET REACHED',
-        message: 'Target Moisture Reached – Irrigation Stopped. Pump and relay switched OFF.',
-        highlightedComponent: 'soil_sensor',
-        signalStep: null,
+        stage: index + 1,
+        totalStages: NARRATION_SEGMENTS.length,
+        stageTitle: seg.stageTitle,
+        message: seg.text,
+        highlightedComponent: seg.highlight,
+        signalStep: seg.signalStep,
         completed: false,
         finalReadings: null,
       });
 
-      const t7 = setTimeout(() => {
-        setDemoState({
-          active: false,
-          stage: 7,
-          stageTitle: 'STAGE 7 – DEMONSTRATION COMPLETE',
-          message: 'Complete closed-loop irrigation cycle verified successfully.',
-          highlightedComponent: null,
-          signalStep: null,
-          completed: true,
-          finalReadings: {
-            soilMoisture: simState.soilMoisture,
-            tankLevel: simState.tankLevel,
-            temperature: simState.temperature,
-            humidity: simState.humidity,
-          },
-        });
-      }, 2000);
+      const advanceNext = () => {
+        if (!demoActiveRef.current) return;
+        // For Step 7 (moisture increase), let water flow visibly for at least a few seconds
+        const extraDelay = seg.id === 'step7' ? 1800 : 350;
+        demoTimerRef.current = setTimeout(() => {
+          runSegment(index + 1);
+        }, extraDelay);
+      };
 
-      demoTimersRef.current.push(t7);
-    }
-  }, [
-    demoState.active,
-    demoState.stage,
-    simState.soilMoisture,
-    simState.stopThreshold,
-    simState.pumpOn,
-    simState.tankLevel,
-    simState.temperature,
-    simState.humidity,
-  ]);
+      const spoke = voice.speakText(seg.text, advanceNext);
+      if (!spoke) {
+        // Visual-only fallback timing when sound is muted or SpeechSynthesis unsupported
+        const fallbackMs = seg.id === 'step7' ? 6500 : 3400;
+        demoTimerRef.current = setTimeout(() => {
+          runSegment(index + 1);
+        }, fallbackMs);
+      }
+    },
+    [voice]
+  );
 
   const runIrrigationDemo = useCallback(() => {
-    clearDemoTimers();
-
-    // Stage 1: Set moisture to 20% in automatic mode (real logic evaluates pump ON,
-    // while we stage the visual highlight progression cleanly)
-    setSimState((prev) =>
-      applyControl({
-        ...prev,
-        mode: 'automatic',
-        soilMoisture: 20,
-        tankLevel: Math.max(prev.tankLevel, 85),
-        startThreshold: 35,
-        stopThreshold: 45,
-        paused: true, // Pause auto-stepping briefly during Stages 1-4 so each stage is clearly visible
-      })
-    );
-
-    setDemoState({
-      active: true,
-      stage: 1,
-      stageTitle: 'STAGE 1 – DRY SOIL DETECTED',
-      message: 'Soil moisture (20%) is below the 35% start threshold.',
-      highlightedComponent: 'soil_sensor',
-      signalStep: null,
-      completed: false,
-      finalReadings: null,
-    });
-
-    const t2 = setTimeout(() => {
-      setDemoState({
-        active: true,
-        stage: 2,
-        stageTitle: 'STAGE 2 – ESP32 PROCESSING',
-        message: 'Processing Sensor Data — ESP32 evaluating hysteresis thresholds.',
-        highlightedComponent: 'esp32',
-        signalStep: 'sensor_to_esp32',
-        completed: false,
-        finalReadings: null,
-      });
-    }, 1800);
-
-    const t3 = setTimeout(() => {
-      setDemoState({
-        active: true,
-        stage: 3,
-        stageTitle: 'STAGE 3 – RELAY ACTIVATION',
-        message: 'ESP32 energizes the 5V Relay Module (Relay status: ON).',
-        highlightedComponent: 'relay',
-        signalStep: 'esp32_to_relay',
-        completed: false,
-        finalReadings: null,
-      });
-    }, 3600);
-
-    const t4 = setTimeout(() => {
-      setDemoState({
-        active: true,
-        stage: 4,
-        stageTitle: 'STAGE 4 – WATER PUMP ACTIVATION',
-        message: 'Water Pump ON — pressurizing water from storage tank.',
-        highlightedComponent: 'water_pump',
-        signalStep: null,
-        completed: false,
-        finalReadings: null,
-      });
-    }, 5200);
-
-    const t5 = setTimeout(() => {
-      // Resume real simulation loop so moisture climbs to 45% and tank drops naturally
-      setSimState((prev) => ({
-        ...prev,
-        paused: false,
-      }));
-      setDemoState({
-        active: true,
-        stage: 5,
-        stageTitle: 'STAGE 5 – WATER DISTRIBUTION',
-        message: 'Distributing water via drip lines until soil reaches 45% target...',
-        highlightedComponent: 'drip_system',
-        signalStep: null,
-        completed: false,
-        finalReadings: null,
-      });
-    }, 6800);
-
-    demoTimersRef.current = [t2, t3, t4, t5];
-  }, [clearDemoTimers]);
+    clearDemoTimer();
+    voice.stopSpeech();
+    demoActiveRef.current = true;
+    runSegment(0);
+  }, [clearDemoTimer, voice, runSegment]);
 
   const setSoilMoisture = useCallback((value) => {
     setSimState((prev) =>
@@ -359,7 +342,6 @@ export function useIrrigationSimulation() {
               paused: false,
             });
           case 'normal_soil':
-            // Moisture = 40%: preserves previous pump state via hysteresis
             return applyControl({
               ...prev,
               mode: 'automatic',
@@ -425,6 +407,7 @@ export function useIrrigationSimulation() {
   return {
     simState,
     demoState,
+    voice,
     history,
     statusMessage: controlStatus.statusMessage,
     actions: {
